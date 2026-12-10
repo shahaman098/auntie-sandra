@@ -63,7 +63,3 @@ The deployment script has separate `template` and `conductor` commands for setti
 | Status callbacks | Set the same private `APP_SECRET` on the worker and conductor. The conductor checks it before accepting status updates. |
 
 With Trigger.dev disabled, or if task submission fails, the conductor can provision a real guest directly using its own exe.dev token. With `FAKE_EXE=1`, it simulates provisioning locally. To check a hosted Trigger.dev run, match the guest’s `runId` in the conductor’s `/state` response to the task in the Trigger.dev dashboard, then open the guest’s `/vitals` URL to see the VM’s readings. [Direct provisioning](computer/conductor/spawn.mjs)
-
-## Credits
-
-The native cursor, capture and voice client is based on [Farza’s open-source Clicky](https://github.com/farzaa/clicky) and the local Dude fork. The family modes, screen reactions and demo fixture are additions. See LICENSE.
