@@ -1,0 +1,15 @@
+#!/bin/zsh
+# Prints the agent's screen as "left top width height displayNumber" in global
+# top-left screen points (the coordinates cliclick uses). The agent's screen is the
+# second display when one is connected (the main, menu-bar screen stays the user's),
+# otherwise the main display. CLICKY_AGENT_DISPLAY=1 forces the main display.
+osascript -l JavaScript -e '
+ObjC.import("AppKit");
+var screens = $.NSScreen.screens;
+var mainScreenHeight = screens.objectAtIndex(0).frame.size.height;
+var forcedDisplayNumber = Number($.NSProcessInfo.processInfo.environment.objectForKey("CLICKY_AGENT_DISPLAY").js || 0);
+var agentScreenIndex = forcedDisplayNumber > 0 ? forcedDisplayNumber - 1 : (screens.count > 1 ? 1 : 0);
+if (agentScreenIndex >= screens.count) agentScreenIndex = 0;
+var frame = screens.objectAtIndex(agentScreenIndex).frame;
+var topInGlobalPoints = mainScreenHeight - (frame.origin.y + frame.size.height);
+[frame.origin.x, topInGlobalPoints, frame.size.width, frame.size.height, agentScreenIndex + 1].map(Math.round).join(" ");'

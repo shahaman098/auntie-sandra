@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You Get a Computer! (wall)</title>
+<style>
+  :root { --bg:#1b1020; --card:#2a1a30; --ink:#fff6ea; --muted:#c9b8c9; --hot:#ffb347; --ok:#7be0a6; --line:#4a3350; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background: radial-gradient(circle at 20% -10%, #4b2346, var(--bg) 65%); color:var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  .wrap { display:grid; grid-template-columns: 30vw 1fr; height:100vh; }
+  aside { padding: 3vh 2vw; border-right: 2px solid var(--line); display:flex; flex-direction:column; gap: 2.2vh; }
+  h1 { font-size: clamp(36px, 3.6vw, 76px); line-height: 1; margin: 0; letter-spacing: -1px; }
+  .qr { background:#fff; border-radius: 18px; padding: 12px; width: min(22vw, 34vh); aspect-ratio: 1; }
+  .qr img { width:100%; height:100%; display:block; }
+  .link { font-size: clamp(24px, 1.7vw, 38px); font-weight: 800; color: var(--hot); word-break: break-all; }
+  .stats { display:grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 1vw; }
+  .stat b { display:block; font-size: clamp(40px, 3.6vw, 84px); line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: clamp(18px, 1.15vw, 26px); }
+  .host { color: var(--muted); font-size: clamp(18px, 1.05vw, 24px); margin-top:auto; }
+  .host b { color: var(--ink); }
+  main { padding: 3vh 2vw; overflow:hidden; display:flex; flex-direction:column; gap: 2vh; }
+  .banner { font-size: clamp(28px, 2.4vw, 56px); font-weight: 800; min-height: 1.2em; }
+  .banner em { color: var(--ok); font-style: normal; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(min(26vw, 470px), 1fr)); gap: 1.4vw; align-content:start; }
+  .pc { background: var(--card); border: 3px solid var(--line); border-radius: 20px; padding: 1.6vh 1.2vw; position:relative; overflow:hidden; }
+  .pc.new { animation: drop .5s ease-out; }
+  .pc.live { border-color: var(--ok); }
+  .pc.failed { border-color: #ff8a8a; }
+  @keyframes drop { from { transform: translateY(-30px) scale(.95); opacity:0 } }
+  .pc .top { display:flex; align-items:center; gap: 12px; }
+  .pc .emo { font-size: clamp(36px, 2.6vw, 60px); }
+  .pc .nick { font-size: clamp(26px, 1.7vw, 40px); font-weight: 800; }
+  .pc .what { color: var(--muted); font-size: clamp(18px, 1.1vw, 26px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { display:grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 1.4vh 0 1vh; }
+  .bar i { height: 12px; border-radius: 6px; background: var(--line); }
+  .bar i.done { background: var(--ok); } .bar i.now { background: var(--hot); animation: blink .8s infinite; }
+  @keyframes blink { 50% { opacity:.35 } }
+  .pc .step { font-size: clamp(22px, 1.35vw, 32px); font-family: ui-monospace, Menlo, monospace; }
+  .pc a.url { text-decoration: none; display:block; }
+  .pc .url { font-size: clamp(22px, 1.3vw, 30px); color: var(--ok); font-weight: 700; word-break: break-all; }
+  .pc .secs { position:absolute; right: 1vw; top: 1.4vh; font-size: clamp(24px, 1.6vw, 38px); font-weight: 800; color: var(--hot); font-variant-numeric: tabular-nums; }
+  .pc.live .secs { color: var(--ok); }
+  .empty { color: var(--muted); font-size: clamp(30px, 2vw, 46px); margin-top: 10vh; text-align:center; }
+  .mode { display:inline-block; padding: 4px 12px; border-radius: 999px; background: var(--line); font-size: clamp(16px, 1vw, 22px); }
+  .confetti { position:fixed; top:-20px; font-size: 40px; pointer-events:none; animation: fall 2.6s linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside>
+    <h1>Everybody gets a computer 🎁</h1>
+    <div class="qr"><img id="qr" alt="QR code to get a computer"></div>
+    <div class="link" id="link"></div>
+    <div class="stats">
+      <div class="stat"><b id="born">0</b><span>computers born tonight</span></div>
+      <div class="stat"><b id="working">0</b><span>being born right now</span></div>
+      <div class="stat"><b id="avg">–</b><span>average birth (s)</span></div>
+      <div class="stat"><b id="fast">–</b><span>fastest birth (s)</span></div>
+    </div>
+    <div class="host">Conductor <b id="host"></b> · CPU <b id="cpu"></b>% · <span class="mode" id="mode"></span></div>
+  </aside>
+  <main>
+    <div class="banner" id="banner">Scan the code. Get a real computer.</div>
+    <div class="grid" id="grid"></div>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const STEPS = ["queued", "copying", "public", "booting", "live"];
+const LABEL = { queued: "in the Trigger.dev queue", copying: "$ cp template", public: "$ share set-public", booting: "waiting for heartbeat…", live: "alive", failed: "stuck, retrying soon", waitlist: "waitlist" };
+const EMO = {};
+let last = {};
+fetch("/purposes").then(r => r.json()).then(list => list.forEach(p => EMO[p.key] = p));
+const here = location.origin;
+$("qr").src = "/qr.svg?u=" + encodeURIComponent(here);
+$("link").textContent = location.host;
+
+function confetti() {
+  const set = ["🎉", "💻", "❄️", "🎁", "✨"];
+  for (let i = 0; i < 18; i++) {
+    const d = document.createElement("div");
+    d.className = "confetti"; d.textContent = set[i % set.length];
+    d.style.left = Math.random() * 100 + "vw"; d.style.animationDelay = Math.random() * .6 + "s";
+    document.body.appendChild(d); setTimeout(() => d.remove(), 3400);
+  }
+}
+
+function card(p) {
+  const e = EMO[p.purpose] || { emoji: "💻", label: "" };
+  const i = STEPS.indexOf(p.status);
+  const bars = STEPS.map((s, k) => `<i class="${p.status === "live" || k < i ? "done" : k === i ? "now" : ""}"></i>`).join("");
+  const secs = p.status === "live" && p.liveAt ? ((p.liveAt - p.wantAt) / 1000).toFixed(1) + "s"
+    : p.status === "failed" || p.status === "waitlist" ? "" : ((Date.now() - p.wantAt) / 1000).toFixed(0) + "s";
+  const body = p.status === "live"
+    ? `<a class="url" href="${p.url}" target="_blank" rel="noopener">${p.url.replace(/^https?:\/\//, "")}</a>`
+    : `<div class="step">${LABEL[p.status] || p.status}</div>`;
+  return `<div class="secs">${secs}</div>
+    <div class="top"><div class="emo">${e.emoji}</div><div style="min-width:0"><div class="nick">${p.nick}</div><div class="what">${p.title || e.label}</div></div></div>
+    <div class="bar">${bars}</div>${body}`;
+}
+
+let state = null;
+function draw() {
+  if (!state) return;
+  const s = state;
+  $("born").textContent = s.born;
+  $("working").textContent = s.working + s.waiting;
+  $("avg").textContent = s.avg ? s.avg.toFixed(1) : "–";
+  $("fast").textContent = s.fastest ? s.fastest.toFixed(1) : "–";
+  $("host").textContent = s.vitals.host; $("cpu").textContent = s.vitals.cpu;
+  $("mode").textContent = s.mode === "trigger" ? "births run on Trigger.dev" : s.mode === "fake" ? "rehearsal mode" : "births run in-process";
+  const shown = s.people.slice(0, 12);
+  const grid = $("grid");
+  if (!shown.length) { grid.innerHTML = `<div class="empty">No computers yet. Be the first. 👀</div>`; }
+  else {
+    grid.querySelector(".empty")?.remove();
+    const have = new Map([...grid.querySelectorAll(".pc")].map((el) => [el.dataset.vm, el]));
+    shown.forEach((p, i) => {
+      let el = have.get(p.vm);
+      if (!el) { el = document.createElement("div"); el.dataset.vm = p.vm; el.className = "pc new"; setTimeout(() => el.classList.remove("new"), 600); }
+      el.className = "pc " + p.status + (el.classList.contains("new") ? " new" : "");
+      el.innerHTML = card(p);
+      if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      have.delete(p.vm);
+    });
+    have.forEach((el) => el.remove());
+  }
+  for (const p of s.people) {
+    if (p.status === "live" && last[p.vm] && last[p.vm] !== "live") {
+      confetti();
+      $("banner").innerHTML = `<em>${p.nick}</em> just got a computer in ${((p.liveAt - p.wantAt) / 1000).toFixed(1)} s`;
+    }
+    last[p.vm] = p.status;
+  }
+}
+setInterval(draw, 1000);
+const es = new EventSource("/events");
+es.addEventListener("state", (e) => { state = JSON.parse(e.data); draw(); });
+</script>
+</body>
+</html>

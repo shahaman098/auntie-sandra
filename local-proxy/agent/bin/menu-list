@@ -1,0 +1,48 @@
+#!/bin/zsh
+# Lists the items of one menu-bar menu, so you can pick an item by name instead of
+# guessing coordinates. Items with a submenu end in " >".
+# Usage: menu-list "TextEdit" "File"
+applicationName="$1"
+menuName="$2"
+if [[ -z "$applicationName" || -z "$menuName" ]]; then
+  print -u2 "usage: menu-list \"AppName\" \"MenuName\"   (e.g. menu-list TextEdit File)"
+  exit 2
+fi
+
+osascript - "$applicationName" "$menuName" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set menuName to item 2 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "NOT_RUNNING"
+    tell process applicationName
+      if not (exists menu bar item menuName of menu bar 1) then
+        return "NO_MENU: menus are " & (name of every menu bar item of menu bar 1)
+      end if
+      set outputLines to {}
+      repeat with eachItem in (menu items of menu 1 of menu bar item menuName of menu bar 1)
+        try
+          set itemName to name of eachItem
+          if itemName is missing value then
+            set end of outputLines to "--- (separator)"
+          else
+            set hasSubmenu to false
+            try
+              set hasSubmenu to (count of menus of eachItem) > 0
+            end try
+            if hasSubmenu then
+              set end of outputLines to itemName & " >"
+            else
+              set end of outputLines to itemName
+            end if
+          end if
+        end try
+      end repeat
+      set AppleScript's text item delimiters to linefeed
+      set joinedOutput to outputLines as text
+      set AppleScript's text item delimiters to ""
+      return joinedOutput
+    end tell
+  end tell
+end run
+APPLESCRIPT

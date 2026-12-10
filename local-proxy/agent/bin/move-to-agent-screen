@@ -1,0 +1,41 @@
+#!/bin/zsh
+# Moves an app's windows onto the agent's screen so it works there, not on the
+# user's main screen. If the app is running with no window (macOS only makes one
+# when the app comes to the front), it is brought forward for a moment to make one,
+# then the user's app is put back in front.
+# Usage: move-to-agent-screen "Calculator"
+applicationName="$1"
+read agentScreenLeft agentScreenTop agentScreenWidth agentScreenHeight agentDisplayNumber <<< "$("${0:A:h}/agent-screen")"
+
+countApplicationWindows() {
+  osascript -e "tell application \"System Events\" to count windows of process \"$applicationName\"" 2>/dev/null || echo 0
+}
+
+userFrontmostBundleIdentifier=$(osascript -e 'tell application "System Events" to get bundle identifier of first application process whose frontmost is true')
+broughtApplicationForward=false
+if [[ "$(countApplicationWindows)" == "0" ]]; then
+  open -a "$applicationName"
+  broughtApplicationForward=true
+  for attempt in {1..20}; do
+    [[ "$(countApplicationWindows)" != "0" ]] && break
+    sleep 0.15
+  done
+fi
+
+osascript - "$applicationName" "$agentScreenLeft" "$agentScreenTop" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set targetLeft to (item 2 of argv as integer) + 60
+  set targetTop to (item 3 of argv as integer) + 60
+  tell application "System Events" to tell process applicationName
+    repeat with applicationWindow in windows
+      set position of applicationWindow to {targetLeft, targetTop}
+    end repeat
+    return "moved " & (count of windows) & " window(s) of " & applicationName
+  end tell
+end run
+APPLESCRIPT
+
+if [[ "$broughtApplicationForward" == true && -n "$userFrontmostBundleIdentifier" ]]; then
+  open -b "$userFrontmostBundleIdentifier"
+fi

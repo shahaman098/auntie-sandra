@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A new computer</title>
+<style>
+  :root { --bg:#fff8ef; --ink:#2a1a30; --muted:#7a6a7a; --hot:#d9772b; --ok:#1f8f5a; --line:#ecdccb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: var(--bg); color: var(--ink); font: 18px/1.55 Georgia, "Iowan Old Style", serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 60px; }
+  .tag { font: 600 14px system-ui, sans-serif; color: var(--hot); text-transform: uppercase; letter-spacing: .08em; }
+  h1 { font-size: 36px; line-height: 1.1; margin: 8px 0 18px; }
+  h2 { font-size: 24px; }
+  .small { color: var(--muted); font-size: 15px; }
+  .vitals { font: 15px/1.6 ui-monospace, Menlo, monospace; background: #2a1a30; color: #fff6ea; border-radius: 14px; padding: 16px 18px; margin-top: 30px; }
+  .vitals b { color: #7be0a6; font-weight: 600; }
+  .beat { display:inline-block; width: 10px; height: 10px; border-radius: 50%; background:#7be0a6; margin-right: 8px; animation: beat 1s infinite; }
+  @keyframes beat { 50% { transform: scale(1.6); opacity:.5 } }
+  footer { margin-top: 26px; font: 14px system-ui, sans-serif; color: var(--muted); }
+  footer a { color: var(--hot); }
+</style>
+</head>
+<body>
+<main>
+  <div class="tag" id="tag">a brand-new computer</div>
+  <article id="page"><h1>Waking up…</h1></article>
+  <div class="vitals" id="vitals"><span class="beat"></span>reading my own vital signs…</div>
+  <footer>Born tonight at the Cozy Winter Hack Night, London. Copied in seconds on <a href="https://exe.dev">exe.dev</a>, delivered by a <a href="https://trigger.dev">Trigger.dev</a> job. <a id="home">See every computer being born</a>.</footer>
+</main>
+<script>
+const CONDUCTOR = "__CONDUCTOR__";
+const fake = location.pathname.startsWith("/s/");
+const vm = fake ? decodeURIComponent(location.pathname.slice(3)) : location.hostname.split(".")[0];
+const base = CONDUCTOR || "";
+document.getElementById("home").href = (base || "") + "/wall";
+
+let wantAt = null;
+async function loadPage() {
+  try {
+    const r = await fetch(`${base}/site/${encodeURIComponent(vm)}`);
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    document.getElementById("page").innerHTML = j.html;
+    document.title = j.title;
+    document.getElementById("tag").textContent = `${j.nick}'s computer${j.ai ? " · page written by an AI on exe.dev's LLM gateway" : ""}`;
+    wantAt = j.wantAt;
+    return j.final;
+  } catch { return false; }
+}
+(async () => { for (let i = 0; i < 12; i++) { if (await loadPage()) break; await new Promise(r => setTimeout(r, 2500)); } })();
+
+async function vitals() {
+  const v = document.getElementById("vitals");
+  try {
+    const r = await fetch(fake ? `${base}/vitals` : "/vitals");
+    const j = await r.json();
+    const age = j.bornAt ? Math.round((Date.now() - j.bornAt) / 1000) : j.uptime;
+    v.innerHTML = `<span class="beat"></span>I am <b>${j.host}</b>. I have been alive for <b>${age}s</b>.<br>` +
+      `${j.cpus} CPU${j.cpus > 1 ? "s" : ""} · CPU <b>${j.cpu}%</b> · memory <b>${j.mem}%</b> · load <b>${j.load}</b>` +
+      (fake ? "<br><span style='opacity:.6'>(rehearsal: showing the conductor's vitals)</span>" : "");
+  } catch { v.innerHTML = '<span class="beat"></span>still booting…'; }
+}
+vitals(); setInterval(vitals, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mybro uses your microphone so you can talk to it</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Mybro needs screen recording access to see your screen and help you.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Mybro uses speech recognition to transcribe your voice when you talk to it</string>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/shahaman098/clicky/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>dXSKudTVdx2DswmFtGVEVAbhg3gay9n8dhk/e5ZbqiM=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>VoiceTranscriptionProvider</key>
+	<string>openai</string>
+</dict>
+</plist>

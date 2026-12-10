@@ -1,0 +1,10 @@
+#!/bin/zsh
+# Screenshot of the agent's screen only (the second display when connected),
+# resized so 1 image pixel = 1 screen point. Read x,y off this image and pass them
+# to `agent-mouse`, which adds the screen's offset.
+# Usage: screen-shot [output.png]   (default: $TMPDIR/clicky-agent-screen.png)
+outputImagePath=${1:-${TMPDIR:-/tmp}/clicky-agent-screen.png}
+read agentScreenLeft agentScreenTop agentScreenWidth agentScreenHeight agentDisplayNumber <<< "$("${0:A:h}/agent-screen")"
+screencapture -x -D "$agentDisplayNumber" -t png "$outputImagePath" || exit 1
+sips --resampleWidth "$agentScreenWidth" "$outputImagePath" >/dev/null
+echo "$outputImagePath  (${agentScreenWidth}x${agentScreenHeight} points; give these x,y to agent-mouse)"

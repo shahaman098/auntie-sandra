@@ -1,0 +1,48 @@
+#!/bin/zsh
+# Waits until an app has a window (for example after clicking something that opens a
+# sheet, or after `open -a`), then prints it. Use this instead of `sleep` so a slow app
+# is not reported as failed and a fast one does not waste time.
+# Usage: wait-window "AppName" [timeoutSeconds]      default timeout: 8 seconds
+# Exit 1 on timeout. On success:
+#   window "Calculator" @60,60 230x408
+applicationName="$1"
+timeoutSeconds="${2:-8}"
+if [[ -z "$applicationName" ]]; then
+  print -u2 "usage: wait-window \"AppName\" [timeoutSeconds]"
+  exit 2
+fi
+
+attemptCount=$(( timeoutSeconds * 5 ))
+for attempt in {1..$attemptCount}; do
+  windowDescription=$(osascript - "$applicationName" <<'APPLESCRIPT' 2>/dev/null
+on run argv
+  set applicationName to item 1 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "missing"
+    tell process applicationName
+      if (count of windows) is 0 then return "no-window"
+      set windowTitle to ""
+      try
+        set windowTitle to name of window 1
+      end try
+      set windowPosition to position of window 1
+      set windowSize to size of window 1
+      return "window \"" & windowTitle & "\" @" & (item 1 of windowPosition) & "," & (item 2 of windowPosition) & " " & (item 1 of windowSize) & "x" & (item 2 of windowSize)
+    end tell
+  end tell
+end run
+APPLESCRIPT
+)
+  if [[ "$windowDescription" == missing ]]; then
+    print -u2 "not running: $applicationName"
+    exit 1
+  fi
+  if [[ "$windowDescription" != no-window && -n "$windowDescription" ]]; then
+    print "$windowDescription"
+    exit 0
+  fi
+  sleep 0.2
+done
+
+print -u2 "timed out after ${timeoutSeconds}s waiting for a window of \"$applicationName\""
+exit 1

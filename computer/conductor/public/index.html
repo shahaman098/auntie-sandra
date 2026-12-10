@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>You Get a Computer!</title>
+<style>
+  :root { --bg:#1b1020; --card:#2a1a30; --ink:#fff6ea; --muted:#c9b8c9; --hot:#ffb347; --ok:#7be0a6; --line:#4a3350; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(circle at 50% -20%, #4b2346, var(--bg) 60%); color:var(--ink); font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; min-height:100vh; }
+  main { max-width: 480px; margin: 0 auto; padding: 22px 18px 40px; }
+  h1 { font-size: 34px; line-height:1.05; margin: 8px 0 6px; letter-spacing:-0.5px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .opt { background: var(--card); border: 2px solid var(--line); color: var(--ink); border-radius: 14px; padding: 12px 10px; text-align:left; font: inherit; font-size: 15px; cursor:pointer; min-height: 74px; }
+  .opt b { display:block; font-size: 24px; }
+  .opt.on { border-color: var(--hot); background: #3a2238; }
+  .go { width:100%; margin-top: 16px; padding: 18px; border:0; border-radius: 16px; background: var(--hot); color:#241018; font: 800 22px system-ui; cursor:pointer; }
+  .go:disabled { opacity:.45; }
+  .err { color:#ff8a8a; min-height: 1.4em; margin-top: 8px; }
+  .steps { list-style:none; padding:0; margin: 18px 0; }
+  .steps li { display:flex; gap:12px; align-items:center; padding: 12px 0; border-bottom:1px solid var(--line); color: var(--muted); font-size: 16px; }
+  .steps li .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); flex: none; display:grid; place-items:center; font-size:14px; }
+  .steps li.now { color: var(--ink); } .steps li.now .dot { border-color: var(--hot); animation: pulse 0.9s infinite; }
+  .steps li.done { color: var(--ink); } .steps li.done .dot { background: var(--ok); border-color: var(--ok); color:#123; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(255,179,71,.25);} }
+  .big { font-size: 46px; font-weight: 800; margin: 4px 0; }
+  .url { display:block; background: var(--ok); color:#0f2a1c; text-decoration:none; padding: 16px; border-radius: 14px; font-weight: 800; font-size: 18px; word-break: break-all; text-align:center; margin-top: 10px; }
+  .note { color: var(--muted); font-size: 14px; margin-top: 14px; }
+  .timer { font-variant-numeric: tabular-nums; color: var(--hot); font-weight: 700; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <section id="pick">
+    <h1>You get a computer! 🎁</h1>
+    <p class="sub">Everyone here gets their own real computer, born live on the big screen. What's yours for?</p>
+    <div class="grid" id="opts"></div>
+    <button class="go" id="go" disabled>Give me a computer</button>
+    <div class="err" id="err"></div>
+    <p class="note">A real Linux VM on exe.dev, copied in seconds and started by a Trigger.dev job. It's yours tonight.</p>
+    <p class="note"><a href="/wall" style="color:var(--hot);font-weight:700">Watch every computer being born live →</a></p>
+  </section>
+
+  <section id="wait" class="hidden">
+    <h1 id="hello">Your computer is being born</h1>
+    <p class="sub">Look at the TV. <span class="timer" id="clock">0.0 s</span></p>
+    <ul class="steps" id="steps"></ul>
+    <div id="done" class="hidden">
+      <div class="big">It's alive. 🎉</div>
+      <p class="sub" id="born"></p>
+      <a class="url" id="url" target="_blank" rel="noopener"></a>
+      <p class="note">That's a real computer with your name on it. Show your neighbour.</p>
+    </div>
+    <div id="wl" class="hidden"><p class="big">You're on the waitlist 🧣</p><p class="sub">The room ran out of computers. You still get a page: <a id="wlurl" style="color:var(--hot)"></a></p></div>
+    <div class="err" id="fail"></div>
+  </section>
+</main>
+<script>
+const STEPS = [
+  ["queued", "In the queue (Trigger.dev)"],
+  ["copying", "Copying a whole computer (exe.dev cp)"],
+  ["public", "Giving it a public address"],
+  ["booting", "Waiting for its first heartbeat"],
+  ["live", "Alive"],
+];
+let choice = null, me = null;
+const $ = (id) => document.getElementById(id);
+
+fetch("/purposes").then(r => r.json()).then(list => {
+  $("opts").innerHTML = list.map(p => `<button class="opt" data-k="${p.key}"><b>${p.emoji}</b>${p.label}</button>`).join("");
+  $("opts").onclick = (e) => {
+    const b = e.target.closest(".opt"); if (!b) return;
+    document.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b));
+    choice = b.dataset.k; $("go").disabled = false;
+  };
+});
+
+$("go").onclick = async () => {
+  $("go").disabled = true; $("err").textContent = "";
+  try {
+    const r = await fetch("/want", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ purpose: choice }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Try again");
+    me = j; showWait();
+  } catch (e) { $("err").textContent = e.message; $("go").disabled = false; }
+};
+
+function showWait() {
+  $("pick").classList.add("hidden"); $("wait").classList.remove("hidden");
+  $("hello").textContent = `${me.nick}, your computer is being born`;
+  render(me);
+}
+
+function render(p) {
+  if (!p) return;
+  me = { ...me, ...p };
+  if (p.status === "waitlist") { $("steps").classList.add("hidden"); $("wl").classList.remove("hidden"); $("wlurl").textContent = p.url; $("wlurl").href = p.url; return; }
+  const idx = STEPS.findIndex(s => s[0] === p.status);
+  $("steps").innerHTML = STEPS.map(([k, label], i) => {
+    const cls = p.status === "live" || i < idx ? "done" : i === idx ? "now" : "";
+    return `<li class="${cls}"><span class="dot">${cls === "done" ? "✓" : ""}</span>${label}</li>`;
+  }).join("");
+  if (p.status === "live") {
+    $("done").classList.remove("hidden");
+    $("url").textContent = p.url.replace(/^https?:\/\//, ""); $("url").href = p.url;
+    const secs = p.liveAt && p.wantAt ? ((p.liveAt - p.wantAt) / 1000).toFixed(1) : null;
+    $("born").textContent = secs ? `Born in ${secs} seconds.` : "";
+    if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  }
+  if (p.status === "failed") $("fail").textContent = "It got stuck. The host can nudge it from the stage.";
+}
+
+setInterval(() => {
+  if (!me || me.status === "live" || me.status === "waitlist") return;
+  $("clock").textContent = ((Date.now() - me.wantAt) / 1000).toFixed(1) + " s";
+}, 100);
+
+const es = new EventSource("/events");
+es.addEventListener("state", (e) => {
+  if (!me) return;
+  const s = JSON.parse(e.data);
+  const p = s.people.find(x => x.vm === me.vm);
+  if (p) render(p);
+});
+
+fetch("/me").then(r => r.json()).then(p => { if (p) { me = p; showWait(); } });
+</script>
+</body>
+</html>

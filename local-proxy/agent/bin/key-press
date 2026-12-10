@@ -1,0 +1,74 @@
+#!/bin/zsh
+# Presses a keyboard shortcut in an app: cmd+s, cmd+shift+n, return, escape, tab,
+# space, up/down/left/right, delete, f2 ... Brings the app to the front first so the
+# keys cannot land in the user's app. Fails (exit 1) instead of pressing blind if the
+# app cannot be made frontmost.
+# Prints the key it sent; verify the effect before reporting success.
+#
+# Usage: key-press "TextEdit" "cmd+s"
+#        key-press "Calculator" "="
+#        key-press "Finder" "cmd+shift+n"
+applicationName="$1"
+keyCombination="$2"
+if [[ -z "$applicationName" || -z "$keyCombination" ]]; then
+  print -u2 "usage: key-press \"AppName\" \"cmd+shift+n\""
+  exit 2
+fi
+
+"${0:A:h}/focus-app" "$applicationName" || exit 1
+
+# Split "cmd+shift+n" into modifier names and the key itself.
+modifierFlags=""
+keyName=""
+IFS='+' read -rA keyParts <<< "$keyCombination"
+for (( index = 1; index <= ${#keyParts}; index++ )); do
+  part="${keyParts[index]}"
+  if (( index < ${#keyParts} )); then
+    case "${part:l}" in
+      cmd|command) modifierFlags+="command " ;;
+      shift) modifierFlags+="shift " ;;
+      ctrl|control) modifierFlags+="control " ;;
+      opt|alt|option) modifierFlags+="option " ;;
+      *) print -u2 "unknown modifier: $part (use cmd, shift, ctrl, opt)"; exit 2 ;;
+    esac
+  else
+    keyName="$part"
+  fi
+done
+if [[ -z "$keyName" ]]; then
+  print -u2 "no key in \"$keyCombination\"; example: cmd+s"
+  exit 2
+fi
+lowerKeyName="${keyName:l}"
+
+osascript - "$applicationName" "$keyName" "$lowerKeyName" "$modifierFlags" "$keyCombination" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set keyName to item 2 of argv
+  set lowerKeyName to item 3 of argv
+  set modifierFlags to item 4 of argv
+  set keyCombination to item 5 of argv
+  -- Named keys use key codes, so they work the same on every keyboard layout.
+  set keyCodeTable to {{"return", 36}, {"enter", 36}, {"tab", 48}, {"space", 49}, {"delete", 51}, {"backspace", 51}, {"escape", 53}, {"esc", 53}, {"forwarddelete", 117}, {"left", 123}, {"right", 124}, {"down", 125}, {"up", 126}, {"home", 115}, {"end", 119}, {"pageup", 116}, {"pagedown", 121}, {"f1", 122}, {"f2", 120}, {"f3", 99}, {"f4", 118}, {"f5", 96}, {"f6", 97}, {"f7", 98}, {"f8", 100}, {"f9", 101}, {"f10", 109}, {"f11", 103}, {"f12", 111}}
+  set keyCode to missing value
+  repeat with tableEntry in keyCodeTable
+    if (item 1 of tableEntry) is lowerKeyName then set keyCode to item 2 of tableEntry
+  end repeat
+  set modifierSpecifiers to {}
+  if modifierFlags contains "command" then set end of modifierSpecifiers to command down
+  if modifierFlags contains "shift" then set end of modifierSpecifiers to shift down
+  if modifierFlags contains "control" then set end of modifierSpecifiers to control down
+  if modifierFlags contains "option" then set end of modifierSpecifiers to option down
+  tell application "System Events"
+    tell process applicationName
+      if not frontmost then return "NOT_FRONTMOST"
+      if keyCode is missing value then
+        keystroke keyName using modifierSpecifiers
+      else
+        key code keyCode using modifierSpecifiers
+      end if
+      return "pressed " & keyCombination & " in " & applicationName
+    end tell
+  end tell
+end run
+APPLESCRIPT

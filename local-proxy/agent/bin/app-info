@@ -1,0 +1,43 @@
+#!/bin/zsh
+# What an app looks like right now: running, frontmost, and every window with its
+# title and geometry. This is the cheap way to VERIFY a change (a window titled
+# "Edited", a new sheet, a folder window) before reporting success.
+# Usage: app-info "TextEdit"
+# Example:
+#   running=true frontmost=true windows=1
+#   window "Untitled — Edited" @100,100 700x500
+applicationName="$1"
+if [[ -z "$applicationName" ]]; then
+  print -u2 "usage: app-info \"AppName\""
+  exit 2
+fi
+
+if ! pgrep -x "$applicationName" >/dev/null 2>&1; then
+  print "running=false frontmost=false windows=0"
+  exit 0
+fi
+
+osascript - "$applicationName" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "running=false frontmost=false windows=0"
+    tell process applicationName
+      set outputLines to {"running=true frontmost=" & (frontmost as text) & " windows=" & (count of windows as text)}
+      repeat with applicationWindow in windows
+        set windowTitle to ""
+        try
+          set windowTitle to name of applicationWindow
+        end try
+        set windowPosition to position of applicationWindow
+        set windowSize to size of applicationWindow
+        set end of outputLines to "window \"" & windowTitle & "\" @" & (item 1 of windowPosition) & "," & (item 2 of windowPosition) & " " & (item 1 of windowSize) & "x" & (item 2 of windowSize)
+      end repeat
+      set AppleScript's text item delimiters to linefeed
+      set joinedOutput to outputLines as text
+      set AppleScript's text item delimiters to ""
+      return joinedOutput
+    end tell
+  end tell
+end run
+APPLESCRIPT

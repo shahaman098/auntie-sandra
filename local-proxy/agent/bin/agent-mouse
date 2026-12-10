@@ -1,0 +1,18 @@
+#!/bin/zsh
+# Mouse and keyboard on the agent's screen, without taking the user's pointer away:
+# x,y are relative to the agent's screen (as read off `screen-shot`), and the pointer
+# goes back to where the user left it after every call (cliclick -r).
+# Usage: agent-mouse c:400,300 [t:"hello" kp:return ...]   any cliclick command;
+#        commands with x,y (c, dc, rc, tc, m, dd, du, dm) are offset to the agent screen.
+read agentScreenLeft agentScreenTop agentScreenWidth agentScreenHeight agentDisplayNumber <<< "$("${0:A:h}/agent-screen")"
+translatedCommands=()
+for cliclickCommand in "$@"; do
+  if [[ "$cliclickCommand" =~ '^(c|dc|rc|tc|m|dd|du|dm):(-?[0-9]+),(-?[0-9]+)$' ]]; then
+    globalX=$(( ${match[2]} + agentScreenLeft ))
+    globalY=$(( ${match[3]} + agentScreenTop ))
+    translatedCommands+=("${match[1]}:=${globalX},=${globalY}")
+  else
+    translatedCommands+=("$cliclickCommand")
+  fi
+done
+exec cliclick -r -w 80 "${translatedCommands[@]}"

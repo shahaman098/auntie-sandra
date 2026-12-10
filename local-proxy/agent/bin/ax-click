@@ -1,0 +1,95 @@
+#!/bin/zsh
+# Clicks a UI element by its label, using the Accessibility API instead of coordinates.
+# Works in the background: the app does not need to be frontmost, and the user's pointer
+# does not move. Label matches the AX name (or its text value) case-insensitively.
+#   ax-click "TextEdit" "Bold"
+#   ax-click "Finder" "New Folder" --role AXButton --exact
+# Prints the element it pressed. It does NOT prove anything happened: follow it with
+# `app-info` / `ax-list` / a fresh `screen-shot` before saying the task worked.
+# Exit 1 if nothing matched (run `ax-list "App" "part of the name"` to see labels).
+#
+# Usage: ax-click "AppName" "Label" [--role AXButton] [--exact]
+applicationName="$1"
+elementLabel="$2"
+shift 2 2>/dev/null
+roleFilter=""
+matchExact=false
+while (( $# )); do
+  case "$1" in
+    --role) roleFilter="$2"; shift 2 ;;
+    --exact) matchExact=true; shift ;;
+    *) print -u2 "unknown option: $1"; exit 2 ;;
+  esac
+done
+if [[ -z "$applicationName" || -z "$elementLabel" ]]; then
+  print -u2 "usage: ax-click \"AppName\" \"Label\" [--role AXButton] [--exact]"
+  exit 2
+fi
+
+osascript - "$applicationName" "$elementLabel" "$roleFilter" "$matchExact" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set elementLabel to item 2 of argv
+  set roleFilter to item 3 of argv
+  set matchExact to (item 4 of argv is "true")
+  set clickableRoles to {"AXButton", "AXMenuItem", "AXRow", "AXCell", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXLink", "AXTabGroup", "AXDisclosureTriangle"}
+  tell application "System Events"
+    if not (exists process applicationName) then return "NOT_RUNNING"
+    tell process applicationName
+      if (count of windows) is 0 then return "NO_WINDOW"
+      set chosenElement to missing value
+      set chosenDescription to ""
+      set allElements to entire contents of window 1
+      repeat with elementIndex from 1 to (count of allElements)
+        set eachElement to item elementIndex of allElements
+        try
+          set elementRole to role of eachElement
+          set roleMatches to (roleFilter is "" and elementRole is in clickableRoles) or (roleFilter is not "" and elementRole is roleFilter)
+          if roleMatches then
+            set elementName to ""
+            try
+              set rawName to name of eachElement
+              if rawName is not missing value then set elementName to rawName as text
+            end try
+            -- Some controls only carry their label in AXDescription (Calculator's "7").
+            set elementDescription to ""
+            try
+              set rawDescription to value of attribute "AXDescription" of eachElement
+              if rawDescription is not missing value then set elementDescription to rawDescription as text
+            end try
+            set elementValue to ""
+            try
+              if (class of (value of eachElement) is text) or (class of (value of eachElement) is Unicode text) then set elementValue to (value of eachElement) as text
+            end try
+            set searchableLabel to elementName
+            if searchableLabel is "" then set searchableLabel to elementDescription
+            set nameMatches to false
+            if matchExact then
+              set nameMatches to (searchableLabel is elementLabel) or (elementValue is elementLabel)
+            else
+              set nameMatches to (searchableLabel contains elementLabel) or (elementValue contains elementLabel)
+            end if
+            if nameMatches then
+              set chosenElement to eachElement
+              set chosenDescription to elementRole & " \"" & searchableLabel & "\""
+              exit repeat
+            end if
+          end if
+        end try
+      end repeat
+      if chosenElement is missing value then return "NOT_FOUND"
+      set elementPosition to ""
+      try
+        set rawPosition to position of chosenElement
+        set elementPosition to " @" & (item 1 of rawPosition) & "," & (item 2 of rawPosition)
+      end try
+      try
+        perform action "AXPress" of chosenElement
+      on error
+        click chosenElement
+      end try
+      return "clicked " & chosenDescription & elementPosition
+    end tell
+  end tell
+end run
+APPLESCRIPT

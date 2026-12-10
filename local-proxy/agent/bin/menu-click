@@ -1,0 +1,51 @@
+#!/bin/zsh
+# Clicks a menu-bar item by name (File > New Folder, Edit > Paste, ...), via the
+# Accessibility API. Opens the menu, clicks the item, then closes the menu if it is
+# still open. Like ax-click this only reports that the click was sent: verify with
+# `app-info` or a screenshot.
+# The menu flashes on screen briefly even while the app stays in the background.
+#
+# Usage: menu-click "AppName" "MenuName" "ItemName"
+#        menu-click "AppName" "MenuName" "ItemName" --submenu "SubmenuItemName"
+applicationName="$1"
+menuName="$2"
+itemName="$3"
+shift 3 2>/dev/null
+submenuItemName=""
+while (( $# )); do
+  case "$1" in
+    --submenu) submenuItemName="$2"; shift 2 ;;
+    *) print -u2 "unknown option: $1"; exit 2 ;;
+  esac
+done
+if [[ -z "$applicationName" || -z "$menuName" || -z "$itemName" ]]; then
+  print -u2 "usage: menu-click \"AppName\" \"MenuName\" \"ItemName\" [--submenu \"SubmenuItemName\"]"
+  exit 2
+fi
+
+osascript - "$applicationName" "$menuName" "$itemName" "$submenuItemName" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set menuName to item 2 of argv
+  set itemName to item 3 of argv
+  set submenuItemName to item 4 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "NOT_RUNNING"
+    tell process applicationName
+      if not (exists menu bar item menuName of menu bar 1) then return "NO_MENU: " & menuName
+      -- Open the menu first: AXPress on an item of a closed menu is unreliable.
+      click menu bar item menuName of menu bar 1
+      delay 0.25
+      if submenuItemName is "" then
+        click menu item itemName of menu 1 of menu bar item menuName of menu bar 1
+        return "clicked menu item " & menuName & " > " & itemName
+      else
+        click menu item itemName of menu 1 of menu bar item menuName of menu bar 1
+        delay 0.25
+        click menu item submenuItemName of menu 1 of menu item itemName of menu 1 of menu bar item menuName of menu bar 1
+        return "clicked menu item " & menuName & " > " & itemName & " > " & submenuItemName
+      end if
+    end tell
+  end tell
+end run
+APPLESCRIPT

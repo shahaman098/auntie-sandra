@@ -1,0 +1,116 @@
+#!/bin/zsh
+# Lists the labelled, clickable UI elements of an app's front window, with their screen
+# positions, so you can choose a target by name instead of guessing coordinates:
+#   window "Untitled" @0,0 700x500
+#   AXButton "Bold" @320,80 28x24
+#   AXTextField "Search" value="hello" @500,80 160x24
+# Optional second argument filters by substring (case-insensitive).
+# Elements whose label macOS does not expose (some custom-drawn apps, e.g. Calculator's
+# keypad) show no name: click those by pixel position from `screen-shot` instead.
+#
+# Usage: ax-list "TextEdit" [filter]
+applicationName="$1"
+filterText="${2:-}"
+if [[ -z "$applicationName" ]]; then
+  print -u2 "usage: ax-list \"AppName\" [filter]"
+  exit 2
+fi
+
+osascript - "$applicationName" "$filterText" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set filterText to item 2 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "NOT_RUNNING"
+    tell process applicationName
+      if (count of windows) is 0 then return "NO_WINDOW"
+      set outputLines to {}
+      set windowTitle to ""
+      try
+        set windowTitle to name of window 1
+      end try
+      set windowPosition to position of window 1
+      set windowSize to size of window 1
+      set end of outputLines to "window \"" & windowTitle & "\" @" & (item 1 of windowPosition) & "," & (item 2 of windowPosition) & " " & (item 1 of windowSize) & "x" & (item 2 of windowSize)
+      -- Roles worth reporting. Containers are skipped unless they carry a name.
+      set interestingRoles to {"AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXRow", "AXCell", "AXComboBox", "AXSlider", "AXLink", "AXStaticText", "AXTabGroup", "AXDisclosureTriangle"}
+      set reportedCount to 0
+      set totalMatches to 0
+      set outputTruncated to false
+      set reportedContainerLabels to {}
+      -- Materialise the tree first: `repeat with e in (entire contents ...)` fails on
+      -- Finder's list rows ("can't make item N into type specifier"), while indexing a
+      -- saved list works everywhere.
+      set allElements to entire contents of window 1
+      repeat with elementIndex from 1 to (count of allElements)
+        set eachElement to item elementIndex of allElements
+        try
+          set elementRole to role of eachElement
+          if elementRole is in interestingRoles then
+            set elementName to ""
+            try
+              set rawName to name of eachElement
+              if rawName is not missing value then set elementName to rawName as text
+            end try
+            -- Many apps label buttons only in AXDescription (Calculator's keypad,
+            -- TextEdit's toolbar), which the `name` property does not fall back to.
+            set elementDescription to ""
+            try
+              set rawDescription to value of attribute "AXDescription" of eachElement
+              if rawDescription is not missing value then set elementDescription to rawDescription as text
+            end try
+            -- AXStaticText is only useful when it shows a value (a result, a label).
+            set elementValue to ""
+            try
+              set rawValue to value of eachElement
+              if (class of rawValue is text) or (class of rawValue is Unicode text) then set elementValue to rawValue as text
+            end try
+            set displayLabel to elementName
+            if displayLabel is "" then set displayLabel to elementDescription
+            -- Inside list rows the cell already carries the label and is the clickable
+            -- one, so its child static text is noise. Elsewhere (Calculator's display)
+            -- a static text value is the thing you came to read, so keep it.
+            set isRedundantText to (elementRole is "AXStaticText" and displayLabel is not "" and reportedContainerLabels contains displayLabel)
+            if (elementRole is not "AXStaticText" or elementValue is not "") and not isRedundantText then
+              set searchableText to elementName & " " & elementDescription & " " & elementValue
+              if filterText is "" or searchableText contains filterText then
+                set totalMatches to totalMatches + 1
+                if reportedCount < 120 then
+                  set elementPosition to ""
+                  set elementSize to ""
+                  try
+                    set rawPosition to position of eachElement
+                    set elementPosition to "@" & (item 1 of rawPosition) & "," & (item 2 of rawPosition)
+                  end try
+                  try
+                    set rawSize to size of eachElement
+                    set elementSize to " " & (item 1 of rawSize) & "x" & (item 2 of rawSize)
+                  end try
+                  set outputLine to elementRole & " \"" & displayLabel & "\""
+                  if elementValue is not "" then
+                    set shortValue to elementValue
+                    if (count of characters of shortValue) > 60 then set shortValue to (text 1 thru 60 of shortValue) & "…"
+                    set outputLine to outputLine & " value=\"" & shortValue & "\""
+                  end if
+                  set outputLine to outputLine & " " & elementPosition & elementSize
+                  set end of outputLines to outputLine
+                  set reportedCount to reportedCount + 1
+                  if (elementRole is "AXCell" or elementRole is "AXRow") and displayLabel is not "" then set end of reportedContainerLabels to displayLabel
+                else
+                  set outputTruncated to true
+                end if
+              end if
+            end if
+          end if
+        end try
+      end repeat
+      if outputTruncated then set end of outputLines to "... " & totalMatches & " matches; add a filter to narrow"
+      if reportedCount is 0 then set end of outputLines to "no labelled elements matched"
+      set AppleScript's text item delimiters to linefeed
+      set joinedOutput to outputLines as text
+      set AppleScript's text item delimiters to ""
+      return joinedOutput
+    end tell
+  end tell
+end run
+APPLESCRIPT

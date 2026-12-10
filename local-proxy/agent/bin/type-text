@@ -1,0 +1,56 @@
+#!/bin/zsh
+# Types text into an app, the way a person would: brings the app to the front first,
+# checks the focused field is not a password field, then sends the text.
+# Use it for search boxes, chat messages, document bodies.
+# Refuses (exit 3) when the focused field is a password field; never type secrets.
+# Prints the focused element it typed into; verify the text arrived (app-info, ax-list,
+# or a screenshot) before reporting success.
+#
+# Usage: type-text "TextEdit" "Hello, this is a test."
+applicationName="$1"
+textToType="$2"
+if [[ -z "$applicationName" || -z "$textToType" ]]; then
+  print -u2 "usage: type-text \"AppName\" \"text\""
+  exit 2
+fi
+
+"${0:A:h}/focus-app" "$applicationName" || exit 1
+
+# Typing into an app with no window goes nowhere or hits a menu shortcut, so stop here.
+windowState=$(osascript - "$applicationName" <<'APPLESCRIPT' 2>/dev/null
+on run argv
+  set applicationName to item 1 of argv
+  tell application "System Events" to tell process applicationName to return count of windows
+end run
+APPLESCRIPT
+)
+if [[ "$windowState" == 0 ]]; then
+  print -u2 "$applicationName has no window; open or create one first (e.g. key-press \"$applicationName\" cmd+n)"
+  exit 1
+fi
+
+osascript - "$applicationName" "$textToType" <<'APPLESCRIPT'
+on run argv
+  set applicationName to item 1 of argv
+  set textToType to item 2 of argv
+  tell application "System Events"
+    tell process applicationName
+      -- Re-check focus at the moment of typing: another app may have taken it since
+      -- focus-app returned, and typing into the wrong app is worse than failing.
+      if not frontmost then return "NOT_FRONTMOST"
+      set focusedRole to "none"
+      set focusedSubrole to ""
+      try
+        set focusedElement to value of attribute "AXFocusedUIElement"
+        set focusedRole to role of focusedElement
+        try
+          set focusedSubrole to value of attribute "AXSubrole" of focusedElement
+        end try
+      end try
+      if focusedSubrole is "AXSecureTextField" then return "REFUSED_PASSWORD_FIELD"
+      keystroke textToType
+      return "typed " & (count of characters of textToType) & " characters into " & applicationName & " (focused element: " & focusedRole & ")"
+    end tell
+  end tell
+end run
+APPLESCRIPT

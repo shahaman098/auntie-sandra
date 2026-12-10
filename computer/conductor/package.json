@@ -1,0 +1,1 @@
+{"name":"you-get-a-computer","private":true,"type":"module","scripts":{"start":"node server.mjs"},"dependencies":{"@trigger.dev/sdk":"^4.9.6","qrcode":"^1.5.4"}}

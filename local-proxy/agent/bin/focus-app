@@ -1,0 +1,80 @@
+#!/bin/zsh
+# Brings an app to the front and makes sure it has a window, so the next keyboard or
+# mouse step actually lands in that app. Prints one line of state for verification:
+#   frontmost=true windows=1 window="Calculator" @60,60 230x408
+# Exits 1 (and prints what is blocking) if the app cannot be made frontmost or has no
+# window after `open -a`; the typing helpers check this before sending keys.
+#
+# Why not just `open -g -a`? A background launch often leaves the app with no window at
+# all (Calculator, WhatsApp), so typing goes nowhere. Activation is what opens it.
+#
+# Usage: focus-app "Calculator"
+applicationName="$1"
+if [[ -z "$applicationName" ]]; then
+  print -u2 "usage: focus-app \"AppName\""
+  exit 2
+fi
+
+readApplicationState() {
+  osascript - "$applicationName" <<'APPLESCRIPT' 2>/dev/null
+on run argv
+  set applicationName to item 1 of argv
+  tell application "System Events"
+    if not (exists process applicationName) then return "missing|||"
+    tell process applicationName
+      set isFrontmost to frontmost
+      set windowCount to count of windows
+      if windowCount is 0 then return (isFrontmost as text) & "|0||"
+      set windowTitle to ""
+      try
+        set windowTitle to name of window 1
+      end try
+      set windowPosition to position of window 1
+      set windowSize to size of window 1
+      return (isFrontmost as text) & "|" & windowCount & "|" & windowTitle & "|" & (item 1 of windowPosition) & "," & (item 2 of windowPosition) & "|" & (item 1 of windowSize) & "x" & (item 2 of windowSize)
+    end tell
+  end tell
+end run
+APPLESCRIPT
+}
+
+if ! pgrep -x "$applicationName" >/dev/null 2>&1; then
+  # Not running yet: launch it and give it a moment to settle. `open -a` also works for
+  # apps whose name differs slightly from the process name.
+  open -a "$applicationName" 2>/dev/null
+fi
+
+# `activate` is the reliable way to make a windowless app open its window.
+osascript -e "tell application \"$applicationName\" to activate" >/dev/null 2>&1 \
+  || open -a "$applicationName" >/dev/null 2>&1
+
+# Poll instead of sleeping a fixed time: slow apps take longer, fast ones cost nothing.
+for attempt in {1..30}; do
+  applicationState=$(readApplicationState)
+  if [[ "$applicationState" == missing* ]]; then
+    print -u2 "not running: $applicationName"
+    exit 1
+  fi
+  isFrontmost="${applicationState%%|*}"
+  remainder="${applicationState#*|}"
+  windowCount="${remainder%%|*}"
+  windowFields="${remainder#*|}"
+  if [[ "$isFrontmost" == true && "$windowCount" != 0 ]]; then
+    windowTitle="${windowFields%%|*}"
+    windowGeometry="${windowFields#*|}"
+    print "frontmost=true windows=$windowCount window=\"$windowTitle\" @${windowGeometry%%|*} ${windowGeometry#*|}"
+    exit 0
+  fi
+  if [[ "$isFrontmost" == true && "$windowCount" == 0 ]]; then
+    # Frontmost but no window. A document app (TextEdit) legitimately has none until the
+    # task opens a document, so this is not a failure: report it and let the caller decide
+    # (key-press cmd+n, `open -a App file`, or a menu action). Only apps with a window are
+    # safe to type into blindly, which type-text enforces.
+    print "frontmost=true windows=0 window=missing hint=\"no window yet: use key-press \\\"$applicationName\\\" cmd+n, open a document, or run wait-window\""
+    exit 0
+  fi
+  sleep 0.2
+done
+
+print -u2 "could not make \"$applicationName\" frontmost (state: ${applicationState:-unknown})"
+exit 1
